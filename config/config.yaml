@@ -1,10 +1,38 @@
-# Example config. As your project grows, move hyperparameters and paths here
-# instead of hard-coding them across scripts. (For a fuller approach, most ML
-# teams end up on Hydra: https://hydra.cc/)
-model:
-  # your model's hyperparameters go here
-  random_state: 42
+# # Example config. As your project grows, move hyperparameters and paths here
+# # instead of hard-coding them across scripts. (For a fuller approach, most ML
+# # teams end up on Hydra: https://hydra.cc/)
+# model:
+#   # your model's hyperparameters go here
+#   random_state: 42
+
+# data:
+#   raw_dir:  data/01_raw/churn.csv
+#   processed_dir: data/03_processed
+
 
 data:
-  raw_dir: data/01_raw
-  processed_dir: data/03_processed
+  raw_path: data/01_raw/churn.csv
+  prediction_path: data/04_predictions/predictions.csv
+
+model:
+  name: churn_pipeline
+  path: models/churn_pipeline.joblib
+
+training:
+  test_size: 0.20
+  validation_size: 0.20
+  random_state: 42
+
+  model:
+    n_estimators: 200
+    max_depth: 8
+    random_state: 42
+
+mlflow:
+  experiment_name: churn_prediction
+  tracking_uri: sqlite:///mlflow.db
+  model_uri: models:/churn_pipeline/1
+
+api:
+  host: 127.0.0.1
+  port: 8000

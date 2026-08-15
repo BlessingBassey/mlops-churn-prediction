@@ -1,14 +1,27 @@
-# Containerize the project so it runs the same anywhere.
+# Use a lightweight Python runtime
 FROM python:3.12-slim
 
-# Install uv, the same tool you use locally.
+# Install uv
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
+# Application directory
 WORKDIR /app
-COPY . .
 
-# Install dependencies from the lockfile into the container's environment.
+# Copy dependency files first for better Docker layer caching
+COPY pyproject.toml uv.lock ./
+
+# Install production dependencies
 RUN uv sync --frozen --no-dev
 
-# Default command trains the model. Swap this for your own entry point or service.
-CMD ["uv", "run", "scripts/train.py"]
+# Copy application source and configuration
+COPY src ./src
+COPY config ./config
+
+# Create directories needed by the application
+RUN mkdir -p models data/01_raw data/04_predictions
+
+# The FastAPI application listens on port 8000
+EXPOSE 8000
+
+# Start the inference API
+CMD ["uv", "run", "uvicorn", "my_ml_project.api:app", "--host", "0.0.0.0", "--port", "8000"]
