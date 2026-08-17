@@ -1,6 +1,10 @@
+import pandas as pd
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
 from my_ml_project.api import app
+
 
 client = TestClient(app)
 
@@ -16,7 +20,15 @@ def test_health_endpoint():
     assert "model_uri" in data
 
 
-def test_prediction_endpoint():
+@patch("my_ml_project.api.predict")
+def test_prediction_endpoint(mock_predict):
+    mock_predict.return_value = pd.DataFrame(
+        {
+            "prediction": [1],
+            "churn_probability": [0.72],
+        }
+    )
+
     payload = {
         "age": 35,
         "tenure": 24,
@@ -42,6 +54,8 @@ def test_prediction_endpoint():
 
     assert data["prediction"] in [0, 1]
     assert 0.0 <= data["churn_probability"] <= 1.0
+
+    mock_predict.assert_called_once()
 
 
 def test_prediction_rejects_missing_fields():
