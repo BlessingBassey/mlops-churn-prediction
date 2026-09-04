@@ -1,40 +1,10 @@
-# """Thin entry point: evaluate the saved model.
+"""Thin entry point: score the raw dataset with the saved model.
 
-#     uv run scripts/evaluate.py
+    uv run scripts/evaluate.py
 
-# Like scripts/train.py, this just wires things together. The metric logic would
-# live in src/my_ml_project/ so it stays testable.
-# """
-
-# from __future__ import annotations
-
-# from pathlib import Path
-
-# import joblib
-
-# from my_ml_project.data import load_data
-# from my_ml_project.features import build_features
-# from my_ml_project.predict import predict
-
-# MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "model.pkl"
-
-
-# def main() -> None:
-#     if not MODEL_PATH.exists():
-#         raise SystemExit("No model found. Run `uv run scripts/train.py` first.")
-
-#     model = joblib.load(MODEL_PATH)
-#     df = load_data()
-#     X, y = build_features(df)
-#     preds = predict(model, X)
-
-#     # TODO: compare preds to y and print the metrics you care about.
-#     print(f"Scored {len(preds)} rows against {len(y)} labels.")
-
-
-# if __name__ == "__main__":
-#     main()
-
+Like scripts/train.py, this just wires things together. The prediction
+logic lives in src/my_ml_project/ so it stays testable.
+"""
 
 from pathlib import Path
 
@@ -43,19 +13,25 @@ import pandas as pd
 from my_ml_project.predict import predict
 
 
-MODEL_PATH = "models/churn_pipeline.joblib"
-RAW_DATA_PATH = "data/01_raw/churn.csv"
-PREDICTION_PATH = Path(
-    "data/04_predictions/predictions.csv"
-)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+MODEL_PATH = PROJECT_ROOT / "models" / "churn_pipeline.joblib"
+
+RAW_DATA_PATH = PROJECT_ROOT / "data" / "01_raw" / "churn.csv"
+
+PREDICTION_PATH = (
+    PROJECT_ROOT
+    / "data"
+    / "04_predictions"
+    / "predictions.csv"
+)
 
 if __name__ == "__main__":
     df = pd.read_csv(RAW_DATA_PATH)
 
     results = predict(
-        MODEL_PATH,
-        df,
+        input_data=df,
+        model_uri=MODEL_PATH,
     )
 
     PREDICTION_PATH.parent.mkdir(

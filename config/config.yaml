@@ -1,15 +1,3 @@
-# # Example config. As your project grows, move hyperparameters and paths here
-# # instead of hard-coding them across scripts. (For a fuller approach, most ML
-# # teams end up on Hydra: https://hydra.cc/)
-# model:
-#   # your model's hyperparameters go here
-#   random_state: 42
-
-# data:
-#   raw_dir:  data/01_raw/churn.csv
-#   processed_dir: data/03_processed
-
-
 data:
   raw_path: data/01_raw/churn.csv
   prediction_path: data/04_predictions/predictions.csv
@@ -31,8 +19,24 @@ training:
 mlflow:
   experiment_name: churn_prediction
   tracking_uri: sqlite:///mlflow.db
-  model_uri: models:/churn_pipeline/1
+  # Points at whichever version currently holds the "champion" alias, rather
+  # than a hardcoded version number. train.py moves this alias to a new
+  # version only if it beats the current champion (see promote_if_better()).
+  model_uri: models:/churn_pipeline@champion
+  champion_alias: champion
 
 api:
   host: 127.0.0.1
   port: 8000
+
+monitoring:
+  # Snapshot of the training feature distribution, saved by train.py.
+  # This is what incoming production traffic gets compared against.
+  reference_path: data/03_processed/reference_features.csv
+  # Every /predict request's input features get appended here by the API
+  # (see api.py). scripts/check_drift.py compares this against the reference.
+  production_log_path: data/04_predictions/production_inputs_log.csv
+  # Two-sample KS test p-value below this = that feature is flagged as drifted.
+  p_value_threshold: 0.05
+  # Don't bother running a drift check on a handful of requests — noisy.
+  min_production_rows: 4

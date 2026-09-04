@@ -6,7 +6,9 @@ import joblib
 import mlflow
 import mlflow.sklearn
 import yaml
+from mlflow.exceptions import MlflowException
 from mlflow.models import infer_signature
+from mlflow.tracking import MlflowClient
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, roc_auc_score
 from sklearn.model_selection import train_test_split
@@ -17,6 +19,57 @@ from my_ml_project.features import FEATURE_COLUMNS, build_preprocessor
 from my_ml_project.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
+
+
+def promote_if_better(
+    client: MlflowClient,
+    model_name: str,
+    alias: str,
+    candidate_version: str,
+    candidate_test_auc: float,
+) -> bool:
+    """Move `alias` to `candidate_version` only if it beats the current holder.
+
+    If nothing currently holds the alias (e.g. this is the very first model),
+    the candidate is promoted automatically. Returns True if promotion
+    happened.
+    """
+
+    try:
+        current = client.get_model_version_by_alias(model_name, alias)
+    except MlflowException:
+        current = None
+
+    if current is not None:
+        current_run = client.get_run(current.run_id)
+        current_test_auc = current_run.data.metrics.get("test_auc")
+
+        if current_test_auc is not None and candidate_test_auc <= current_test_auc:
+            logger.info(
+                "Not promoting version %s (test_auc=%.4f): current '%s' "
+                "(version %s) has test_auc=%.4f",
+                candidate_version,
+                candidate_test_auc,
+                alias,
+                current.version,
+                current_test_auc,
+            )
+            return False
+
+    client.set_registered_model_alias(
+        model_name,
+        alias,
+        candidate_version,
+    )
+
+    logger.info(
+        "Promoted version %s to alias '%s' (test_auc=%.4f)",
+        candidate_version,
+        alias,
+        candidate_test_auc,
+    )
+
+    return True
 
 
 def load_config(config_path: str | Path) -> dict:
@@ -47,9 +100,6 @@ def train_model(
 
     mlflow_config = config["mlflow"]
 
-    mlflow.set_tracking_uri(
-        mlflow_config["tracking_uri"]
-    )
 
     mlflow.set_experiment(
         mlflow_config["experiment_name"]
@@ -293,6 +343,38 @@ def train_model(
         )
 
         # --------------------------------------------------
+        # Promote to the champion alias only if this version
+        # actually beats the current one (quality gate)
+        # --------------------------------------------------
+
+        client = MlflowClient()
+
+        candidate_versions = client.search_model_versions(
+            f"name='{model_name}' and run_id='{run.info.run_id}'"
+        )
+
+        if not candidate_versions:
+            raise RuntimeError(
+                f"Could not find a registered version for run {run.info.run_id}"
+            )
+
+        candidate_version = candidate_versions[0].version
+
+        champion_alias = mlflow_config.get("champion_alias", "champion")
+
+        promoted = promote_if_better(
+            client=client,
+            model_name=model_name,
+            alias=champion_alias,
+            candidate_version=candidate_version,
+            candidate_test_auc=test_auc,
+        )
+
+        mlflow.set_tags(
+            {"promoted": promoted}
+        )
+
+        # --------------------------------------------------
         # Save local copy
         # --------------------------------------------------
 
@@ -335,6 +417,8 @@ def train_model(
             "test_auc": float(
                 test_auc
             ),
+            "promoted": promoted,
+            "champion_alias": champion_alias,
         }
 
         metadata_path = (
@@ -357,6 +441,32 @@ def train_model(
             metadata_path,
         )
 
+        # --------------------------------------------------
+        # Reference distribution (for drift monitoring)
+        # --------------------------------------------------
+
+        monitoring_config = config.get("monitoring", {})
+        reference_path = monitoring_config.get("reference_path")
+
+        if reference_path:
+            reference_path = Path(reference_path)
+            reference_path.parent.mkdir(parents=True, exist_ok=True)
+
+            # X_train is what the model actually learned from, so it's the
+            # right baseline to compare future production traffic against.
+            X_train.to_csv(reference_path, index=False)
+
+            logger.info(
+                "Reference feature distribution saved to %s (%d rows)",
+                reference_path,
+                len(X_train),
+            )
+        else:
+            logger.info(
+                "No monitoring.reference_path configured — skipping "
+                "reference distribution snapshot."
+            )
+
     return {
         "validation_accuracy": validation_accuracy,
         "validation_auc": validation_auc,
@@ -365,4 +475,5 @@ def train_model(
         "model_path": str(model_path),
         "run_id": run.info.run_id,
         "model_uri": model_info.model_uri,
+        "promoted": promoted,
     }

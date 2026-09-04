@@ -20,8 +20,12 @@ def test_health_endpoint():
     assert "model_uri" in data
 
 
+@patch("my_ml_project.api._log_production_input")
+@patch("my_ml_project.api.get_model")
 @patch("my_ml_project.api.predict")
-def test_prediction_endpoint(mock_predict):
+def test_prediction_endpoint(mock_predict, mock_get_model, mock_log_input):
+    mock_get_model.return_value = "fake-model"
+
     mock_predict.return_value = pd.DataFrame(
         {
             "prediction": [1],

@@ -4,13 +4,13 @@ import logging
 import time
 from pathlib import Path
 
-import mlflow
 import pandas as pd
 import yaml
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from my_ml_project.predict import predict
+from my_ml_project.mlflow_utils import set_tracking_uri_from_config
+from my_ml_project.predict import load_model, predict
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +36,62 @@ def load_config(config_path: str | Path = "config/config.yaml") -> dict:
 
 config = load_config()
 
-mlflow.set_tracking_uri(
-    config["mlflow"]["tracking_uri"]
-)
+set_tracking_uri_from_config(config["mlflow"])
 
 MODEL_URI = config["mlflow"]["model_uri"]
+
+_monitoring_config = config.get("monitoring", {})
+_PRODUCTION_LOG_PATH = _monitoring_config.get("production_log_path")
+
+
+def _log_production_input(input_data: pd.DataFrame) -> None:
+    """Append this request's input features to the production log.
+
+    Best-effort: a logging failure should never break a prediction response,
+    so failures here are caught and logged rather than raised. This log is
+    what scripts/check_drift.py later compares against the training
+    reference distribution.
+    """
+
+    if not _PRODUCTION_LOG_PATH:
+        return
+
+    try:
+        log_path = Path(_PRODUCTION_LOG_PATH)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+
+        write_header = not log_path.exists()
+
+        input_data.to_csv(
+            log_path,
+            mode="a",
+            header=write_header,
+            index=False,
+        )
+    except Exception:
+        logger.exception("Failed to log production input for drift monitoring")
+
+
+# Loaded once (on the first prediction request) and cached here for every
+# request after that, instead of being reloaded from MLflow/disk on every
+# call. Deliberately *not* loaded at import time / app startup: a fresh
+# checkout (or CI) has no model artifact yet, so eager loading would make the
+# app fail to even start before a model exists.
+_MODEL = None
+
+
+def get_model():
+    """Return the cached model, loading it on first use."""
+
+    global _MODEL
+
+    if _MODEL is None:
+        logger.info("Loading model (first request): %s", MODEL_URI)
+        _MODEL = load_model(MODEL_URI)
+        logger.info("Model loaded and cached in memory")
+
+    return _MODEL
+
 
 app = FastAPI(
     title="Customer Churn Prediction API",
@@ -76,6 +127,7 @@ def health_check() -> dict:
     return {
         "status": "healthy",
         "model_uri": MODEL_URI,
+        "model_loaded": _MODEL is not None,
     }
 
 
@@ -93,9 +145,11 @@ def predict_customer(
         )
 
         result = predict(
-            model_uri=MODEL_URI,
             input_data=input_data,
+            model=get_model(),
         )
+
+        _log_production_input(input_data)
 
         prediction = int(
             result.iloc[0]["prediction"]

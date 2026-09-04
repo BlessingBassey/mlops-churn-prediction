@@ -63,10 +63,18 @@ def load_model(model_uri: str | Path):
 
 
 def predict(
-    model_uri: str | Path,
     input_data: pd.DataFrame,
+    model=None,
+    model_uri: str | Path | None = None,
 ) -> pd.DataFrame:
-    """Generate predictions from raw feature data."""
+    """Generate predictions from raw feature data.
+
+    Pass a pre-loaded `model` when you're calling this repeatedly (e.g. from
+    an API that loaded the model once at startup) to avoid re-loading it from
+    MLflow/disk on every call. If `model` is omitted, `model_uri` is used to
+    load one on the fly — convenient for one-off scripts/CLI use where the
+    reload cost doesn't matter.
+    """
 
     missing_columns = set(FEATURE_COLUMNS) - set(input_data.columns)
 
@@ -75,7 +83,12 @@ def predict(
             f"Missing prediction columns: {sorted(missing_columns)}"
         )
 
-    model = load_model(model_uri)
+    if model is None:
+        if model_uri is None:
+            raise ValueError(
+                "predict() requires either a pre-loaded `model` or a `model_uri`."
+            )
+        model = load_model(model_uri)
 
     features = input_data[FEATURE_COLUMNS]
 

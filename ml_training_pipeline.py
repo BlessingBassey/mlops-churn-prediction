@@ -37,7 +37,11 @@ from my_ml_project.data import load_data, validate_data
 # PROJECT PATHS
 # ============================================================================
 
+# PROJECT_ROOT = Path(__file__).resolve().parentPath("/opt/airflow/project")
+
 PROJECT_ROOT = Path(__file__).resolve().parent
+
+PIPELINE_SCRIPT = PROJECT_ROOT / "ml_training_pipeline.py"
 
 DATA_PATH = PROJECT_ROOT / "data" / "01_raw" / "churn.csv"
 
@@ -60,7 +64,6 @@ MLFLOW_TRACKING_URI = f"sqlite:///{MLFLOW_DB}"
 MLFLOW_EXPERIMENT = "customer-churn"
 
 REGISTERED_MODEL_NAME = "churn_pipeline"
-
 
 # ============================================================================
 # LOGGING
