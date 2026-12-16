@@ -59,8 +59,8 @@ def test_prediction_output():
         return_value=mock_model,
     ):
         result = predict(
-            "models/churn_pipeline.joblib",
-            df,
+            input_data=df,
+            model_uri="models/churn_pipeline.joblib",
         )
 
     assert len(result) == 10
