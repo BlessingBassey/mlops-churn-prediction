@@ -1,0 +1,38 @@
+# Train a model, then serve it:
+#
+#   docker compose up --build
+#
+# `trainer` trains the model and registers it in MLflow (alias "champion"), then
+# exits. `api` starts only after the trainer has finished successfully.
+# State is kept in named volumes, so models survive `docker compose down`
+# (use `docker compose down -v` to start from scratch).
+
+x-state-volumes: &state-volumes
+  - models:/app/models
+  - mlruns:/app/mlruns
+  - data-processed:/app/data/03_processed
+  - data-predictions:/app/data/04_predictions
+
+services:
+  trainer:
+    build: .
+    image: churn-mlops:local
+    command: ["python", "scripts/train.py"]
+    healthcheck:
+      disable: true
+    volumes: *state-volumes
+
+  api:
+    image: churn-mlops:local
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    volumes: *state-volumes
+
+volumes:
+  models:
+  mlruns:
+  data-processed:
+  data-predictions:
