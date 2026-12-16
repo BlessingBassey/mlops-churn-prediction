@@ -49,7 +49,7 @@ monitoring.
 
 Typical results on the included dataset (RandomForest, 200 trees): test accuracy about 0.93 and test ROC-AUC about 0.98.
 
-**Dataset.** `data/01_raw/churn.csv` has 2,000 rows, 8 numeric features (already standardised) and a binary `churn` label. *[Add the dataset source or state that it is synthetic.]*
+**Dataset.** `data/01_raw/churn.csv` has 2,000 rows, 8 numeric features (already standardised) and a binary `churn` label. 
 
 ## Quick start with Docker
 
