@@ -132,9 +132,9 @@ The project layout (`src/` package, thin scripts, notebooks importing from the p
 numbered data folders, uv-based tooling) follows the
 [ML project template](https://github.com/Future-Proof-DS/mlops-project-structure-for-data-scientists)
 from the [MLOps for Data Scientists](https://futureproofds.com/blog/mlops-for-data-scientists)
-course by Andres Vourakis (MIT licence). The template ships the structure with stubs for
-the ML code. The data pipeline, model training and registry promotion, FastAPI service,
-Docker and Compose setup, Airflow DAGs, drift monitoring, tests and CI in this repository were added on top of it.
+course by Andres Vourakis (MIT licence).
+
+The template ships the structure with stubs for the ML code. The data pipeline, model training and registry promotion, FastAPI service, Docker and Compose setup, Airflow DAGs, drift monitoring, tests and CI in this repository were added on top of it.
 
 ## Licence
 
